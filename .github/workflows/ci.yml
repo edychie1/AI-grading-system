@@ -1,0 +1,34 @@
+name: CI 檢查
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 結帳
+        uses: actions/checkout@v7
+
+      - name: 設定 Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: 決定網站根目錄
+        id: site
+        run: |
+          if [ -f "V3程式/index.html" ]; then
+            echo "dir=V3程式" >> "$GITHUB_OUTPUT"
+          else
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 檢查資源引用、JSON、JS 語法與金鑰
+        run: node "${{ steps.site.outputs.dir }}/.github/scripts/check-assets.mjs" "${{ steps.site.outputs.dir }}"

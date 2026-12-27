@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0d6efd">
+  <title>AI智能閱卷系統 V3</title>
+
+  <!-- PWA Manifest 與圖示 -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+
+  <!-- 第三方樣式與 V3 抽出之主樣式表 -->
+  <link href="vendor/bootstrap.min.css" rel="stylesheet">
+  <link href="css/style.css" rel="stylesheet">
+
+  <!-- 第三方核心函式庫（opencv.js 由 Web Worker 按需載入） -->
+  <script src="vendor/pdf.min.js"></script>
+  <script src="vendor/marked.min.js"></script>
+  <script src="vendor/xlsx.mini.min.js"></script>
+  <script src="vendor/qwebchannel.js"></script>
+</head>
+<body>
+
+  <div id="loading" class="loading-overlay">
+    <div class="spinner-border text-primary" role="status"></div>
+    <div class="mt-2 fw-bold" id="loadingText">處理中...</div>
+  </div>
+
+  <div class="container" style="max-width: 900px;">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h3 class="fw-bold">🏫 AI智能閱卷系統:AI三秒幫你改考卷-明正國中專用版</h3>
+    </div>
+
+    <ul class="nav nav-tabs mb-3" id="myTab" role="tablist">
+      <!-- 🏠 首頁 -->
+      <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="home-tab" data-bs-toggle="tab" data-bs-target="#home" type="button" role="tab">🏠 首頁</button>
+      </li>
+      
+      <!-- ⚙️ 設定下拉選單 -->
+      <li class="nav-item dropdown" role="presentation">
+        <button class="nav-link dropdown-toggle" data-bs-toggle="dropdown" role="tab" aria-expanded="false">⚙️ 設定</button>
+        <ul class="dropdown-menu">
+          <li><button class="dropdown-item" id="setup-tab" data-bs-toggle="tab" data-bs-target="#setup" type="button" role="tab">📝 答案設定</button></li>
+          <li><button class="dropdown-item" id="calibration-tab" data-bs-toggle="tab" data-bs-target="#calibration" type="button" role="tab" onclick="initCalibration()">📐 校正圖片</button></li>
+          <li><button class="dropdown-item" id="image-location-tab" data-bs-toggle="tab" data-bs-target="#image-location" type="button" role="tab">📁 資料模式與存檔位置</button></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><button class="dropdown-item" id="dev-tab" data-bs-toggle="tab" data-bs-target="#dev" type="button" role="tab">🔐 開發者模式</button></li>
+        </ul>
+      </li>
+      
+      <!-- 📤 上傳閱卷 -->
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="upload-tab" data-bs-toggle="tab" data-bs-target="#upload" type="button" role="tab">📤 上傳閱卷</button>
+      </li>
+      
+      <!-- 📊 成績資料下拉選單 -->
+      <li class="nav-item dropdown" role="presentation">
+        <button class="nav-link dropdown-toggle" data-bs-toggle="dropdown" role="tab" aria-expanded="false">📊 成績資料</button>
+        <ul class="dropdown-menu">
+          <li><button class="dropdown-item" id="list-tab" data-bs-toggle="tab" data-bs-target="#list" type="button" role="tab">📋 成績列表</button></li>
+          <li><button class="dropdown-item" id="chart-tab" data-bs-toggle="tab" data-bs-target="#chart" type="button" role="tab" onclick="loadChartData()">📈 圖表分析</button></li>
+          <li><button class="dropdown-item" id="analysis-tab" data-bs-toggle="tab" data-bs-target="#analysis" type="button" role="tab" onclick="initAnalysisPage()">🔍 錯題分析</button></li>
+          <li><button class="dropdown-item" id="gas-tab" data-bs-toggle="tab" data-bs-target="#gas" type="button" role="tab" onclick="loadGasConfig()">☁️ 線上同步</button></li>
+        </ul>
+      </li>
+      
+      <!-- 📄 下載答案卡 (下拉選單) -->
+      <li class="nav-item dropdown" role="presentation">
+        <button class="nav-link dropdown-toggle fw-bold text-primary" data-bs-toggle="dropdown" role="tab" 
+                style="background-color: #e0f2fe; border: 1px solid #7dd3fc; border-radius: 5px; color: #0284c7 !important;">
+          📄 下載答案卡
+        </button>
+        <ul class="dropdown-menu">
+          <li>
+            <a class="dropdown-item" href="cards/電腦答案卡2026_V1_A5版.pdf" download>📄 2026_V1 PDF A5</a>
+          </li>
+          <li>
+            <a class="dropdown-item" href="cards/電腦答案卡2026_V1_A5版.docx" download>📝 2026_V1 Word A5</a>
+          </li>
+          <li><hr class="dropdown-divider"></li>
+          <li>
+            <a class="dropdown-item" href="cards/電腦答案卡2026_V1_A4版.pdf" download>📄 2026_V1 PDF A4</a>
+          </li>
+          <li>
+            <a class="dropdown-item" href="cards/電腦答案卡2026_V1_A4版.docx" download>📝 2026_V1 Word A4</a>
+          </li>
+        </ul>
+      </li>
+      
+      <!-- 🌐 官方網站 -->
+      <li class="nav-item" role="presentation">
+        <a class="nav-link fw-bold text-success" href="https://sites.google.com/mcjh.ptc.edu.tw/edychie/%E9%A6%96%E9%A0%81" target="_blank" rel="noopener noreferrer"
+           style="background-color: #dcfce7; border: 1px solid #86efac; border-radius: 5px; color: #16a34a !important;">
+          🌐 官方網站
+        </a>
+      </li>
+
+      <!-- ⏳ V3 新增：導覽列離線同步徽章 -->
+      <li class="nav-item d-flex align-items-center me-2" role="presentation" id="syncNavControl" style="margin-left: auto;">
+        <button type="button" id="syncBadge" class="btn btn-sm btn-warning fw-bold d-none" onclick="flushQueue()" title="點擊立即同步離線佇列">
+          ⏳ <span id="syncPendingCount">0</span> 筆待同步
+        </button>
+      </li>
+
+      <!-- 🅰️ 字型設定 -->
+      <li class="nav-item dropdown" role="presentation" id="fontControls">
+        <button class="nav-link dropdown-toggle fw-bold" data-bs-toggle="dropdown" role="tab"
+                style="background-color: #f3e8ff; border: 1px solid #d8b4fe; border-radius: 5px; color: #9333ea !important;">
+          🅰️ 字型
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end p-3" style="min-width: 220px;" data-bs-auto-close="outside">
+          <li>
+            <label class="form-label small fw-bold mb-1">🔠 字體大小</label>
+            <select id="fontSizeSelect" class="form-select form-select-sm mb-2" onchange="applyFontSettings()">
+              <option value="200">超大 (200%)</option>
+              <option value="150">大 (150%)</option>
+              <option value="100" selected>中 (100%)</option>
+              <option value="60">小 (60%)</option>
+            </select>
+          </li>
+          <li>
+            <label class="form-label small fw-bold mb-1">✒️ 字體樣式</label>
+            <select id="fontFamilySelect" class="form-select form-select-sm" onchange="applyFontSettings()">
+              <option value="">系統預設 (Segoe UI)</option>
+              <option value="'Microsoft JhengHei', 'Noto Sans TC', sans-serif">微軟正黑體</option>
+              <option value="'SimSun', 'Noto Serif TC', serif">明體/宋體</option>
+              <option value="'KaiTi', 'DFKai-SB', 'Noto Sans TC', sans-serif">標楷體</option>
+              <option value="'Arial', 'Helvetica', sans-serif">Arial</option>
+              <option value="'Georgia', 'Times New Roman', serif">Georgia</option>
+              <option value="'Courier New', monospace">Courier New (等寬)</option>
+            </select>
+          </li>
+          <li><hr class="dropdown-divider"></li>
+          <li class="text-center">
+            <small class="text-muted">變更後自動儲存</small>
+          </li>
+        </ul>
+      </li>
+    </ul>
+
+    <div class="tab-content">
+      
+      <!-- 🏠 首頁 -->
+      <div class="tab-pane fade show active" id="home">
+        <div class="card p-4 text-center">
+          <div class="mb-4">
+            <h1 class="display-4 fw-bold text-primary mb-3">🎓 AI智能閱卷系統 <span class="badge bg-success fs-6">V3.0.0正式版</span></h1>
+            <p class="lead text-muted">🎯 一鍵智改 ✨ 低成本 📚 低門檻的智能閱卷系統</p>
+          </div>
+
+          <!-- 即時摘要 -->
+          <div class="row g-3 mb-4">
+            <div class="col-4">
+              <div class="card border-0 shadow-sm h-100 text-center py-3" style="background: linear-gradient(135deg, #e0f2fe, #f0f9ff);">
+                <div class="display-5 fw-bold text-primary" id="homeTotalCount">0</div>
+                <div class="small text-muted fw-bold">📚 累計成績筆數</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="card border-0 shadow-sm h-100 text-center py-3" style="background: linear-gradient(135deg, #dcfce7, #f0fdf4);">
+                <div class="display-5 fw-bold text-success" id="homeTodayCount">0</div>
+                <div class="small text-muted fw-bold">📅 今日閱卷張數</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="card border-0 shadow-sm h-100 text-center py-3" style="background: linear-gradient(135deg, #fee2e2, #fef2f2);">
+                <div class="display-5 fw-bold text-danger" id="homePendingCount">0</div>
+                <div class="small text-muted fw-bold">⚠️ 待覆核（基本資料含 X）</div>
+              </div>
+            </div>
+          </div>
+          
+          <div class="row g-4 mb-4">
+            <div class="col-md-4">
+              <div class="card h-100 border-0 shadow-sm">
+                <div class="card-body p-4">
+                  <div class="display-4 mb-3">⚡</div>
+                  <h5 class="fw-bold">快速批改</h5>
+                  <p class="text-muted small">支援手機隨拍隨閱、圖片和 PDF 批量上傳，AI 自動識別答案，大幅提升批改效率</p>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="card h-100 border-0 shadow-sm">
+                <div class="card-body p-4">
+                  <div class="display-4 mb-3">📊</div>
+                  <h5 class="fw-bold">智能分析</h5>
+                  <p class="text-muted small">自動生成成績分布圖表，各題答對率分析，幫助掌握學生學習狀況</p>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="card h-100 border-0 shadow-sm">
+                <div class="card-body p-4">
+                  <div class="display-4 mb-3">☁️</div>
+                  <h5 class="fw-bold">雲端同步</h5>
+                  <p class="text-muted small">支援 Google Sheets 線上同步與離線自動佇列，隨時隨地查看成績數據</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <div class="card bg-light border-0 mb-4">
+            <div class="card-body p-4 text-start">
+              <h5 class="fw-bold mb-3">🎯 使用步驟</h5>
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <div class="d-flex align-items-start">
+                    <div class="flex-shrink-0 bg-primary text-white rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 30px; height: 30px;">1</div>
+                    <div>
+                      <h6 class="mb-1">準備答案卡</h6>
+                      <p class="text-muted small mb-0">下載 A5 答案卡模板，列印後發給學生填寫</p>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <div class="d-flex align-items-start">
+                    <div class="flex-shrink-0 bg-primary text-white rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 30px; height: 30px;">2</div>
+                    <div>
+                      <h6 class="mb-1">設定標準答案</h6>
+                      <p class="text-muted small mb-0">在「設定 > 答案設定」中輸入標準答案和配分</p>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <div class="d-flex align-items-start">
+                    <div class="flex-shrink-0 bg-primary text-white rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 30px; height: 30px;">3</div>
+                    <div>
+                      <h6 class="mb-1">拍攝或上傳批改</h6>
+                      <p class="text-muted small mb-0">在「上傳閱卷」頁面使用手機隨拍隨閱或批量上傳答卷圖片 / PDF</p>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <div class="d-flex align-items-start">
+                    <div class="flex-shrink-0 bg-primary text-white rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 30px; height: 30px;">4</div>
+                    <div>
+                      <h6 class="mb-1">查看分析</h6>
+                      <p class="text-muted small mb-0">在「成績資料」中查看成績列表和圖表分析</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <div class="alert alert-info border-0">
+            <h6 class="alert-heading fw-bold">💡 小提示</h6>
+            <p class="mb-2 small">首次使用建議先進行「校正圖片」設定，確保系統能準確識別答案卡位置</p>
+            <p class="mb-0 small">可在「設定 > 資料模式與存檔位置」中切換雲端（Google Sheets）或本機模式</p>
+          </div>
+          
+          <div class="card border-0 bg-light mt-4">
+            <div class="card-body py-4">
+              <div class="text-center mb-3">
+                <h6 class="fw-bold text-primary">© 版權聲明</h6>
+              </div>
+              <div class="row g-3 text-center">
+                <div class="col-6 col-md-3">
+                  <div class="text-muted small">🏫 製作單位</div>
+                  <div class="fw-bold small">屏東縣立明正國民中學</div>
+                </div>
+                <div class="col-6 col-md-3">
+                  <div class="text-muted small">👨‍💻 製作者</div>
+                  <div class="fw-bold small">李奕祈</div>
+                </div>
+                <div class="col-6 col-md-3">
+                  <div class="text-muted small">👨‍🏫 指導教師</div>
+                  <div class="fw-bold small">高超俊、沈榆晴</div>
+                </div>
+                <div class="col-6 col-md-3">
+                  <div class="text-muted small">📧 聯絡方式</div>
+                  <div class="fw-bold small">edychie0323@gmail.com</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card border-0 bg-light mt-3">
+            <div class="card-body py-3 text-center">
+              <div class="text-muted small">
+                <a href="https://sites.google.com/mcjh.ptc.edu.tw/edychie/%E9%A6%96%E9%A0%81">AI智能閱卷系統</a> © 2026 by <a href="https://sites.google.com/mcjh.ptc.edu.tw/edychie/%E9%A6%96%E9%A0%81">李奕祈</a> is licensed under <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-ND 4.0</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 📋 成績列表 -->
+      <div class="tab-pane fade" id="list">
+        <div class="card p-3 mb-3">
+          <div class="row g-2 mb-2">
+            <div class="col-12 col-md-4">
+              <select id="sortMode" class="form-select text-primary fw-bold" onchange="applyFilter()">
+                <option value="time_new">🕒 排序：時間 (新 → 舊)</option>
+                <option value="time_old">🕒 排序：時間 (舊 → 新)</option>
+                <option value="score_high">🏆 排序：分數 (高 → 低)</option>
+                <option value="score_low">📉 排序：分數 (低 → 高)</option>
+                <option value="class">🏫 排序：班級座號 (年-班-號)</option>
+              </select>
+            </div>
+            <div class="col-12 col-md-8 text-end">
+              <button class="btn btn-outline-primary btn-sm me-2" onclick="startDataCheck()" id="checkDataBtn">
+                <span style="font-weight: 600;">🩺 檢查資料</span>
+              </button>
+              <button class="btn btn-outline-secondary btn-sm" onclick="openImageFolder()">📂 開啟圖片資料夾</button>
+            </div>
+          </div>
+          <div id="dataCheckBar" class="row g-2 mb-2 align-items-center" style="display: none;">
+            <div class="col-auto">
+              <span class="badge bg-warning text-dark" id="dataCheckStageLabel" style="font-size:0.95rem;">階段 1/3：X偵測</span>
+            </div>
+            <div class="col-auto" id="dataCheckHint" style="color:#856404;"></div>
+            <div class="col-auto ms-auto">
+              <button class="btn btn-success btn-sm" onclick="finishStageCheck()">✅ 完成檢查</button>
+              <button class="btn btn-outline-secondary btn-sm" onclick="cancelDataCheck()">✖ 取消</button>
+            </div>
+          </div>
+          <div class="row g-2 mt-1">
+            <div class="col-12 text-end">
+              <button class="btn btn-outline-danger btn-sm me-2" id="batchSelectBtn" onclick="toggleBatchSelect()">☐ 批次選擇</button>
+              <button class="btn btn-danger btn-sm me-2" id="batchDeleteBtn" style="display:none;" onclick="batchDeleteSelected()">🗑️ 批次刪除（<span id="selectedCount">0</span>）</button>
+              <button onclick="exportExcel()" class="btn btn-success btn-sm me-2">📥 匯出 Excel (含圖檔連結)</button>
+              <button onclick="exportPDF()" class="btn btn-success btn-sm me-2" style="background-color: #28a745; border-color: #28a745;">📄 匯出 PDF</button>
+              <button class="btn btn-danger btn-sm" onclick="clearAllData()">🗑️ 清空所有成績</button>
+            </div>
+          </div>
+          <hr class="mt-1 mb-3">
+          <div class="row g-2">
+            <div class="col-3"><input type="text" id="filterGrade" class="form-control" placeholder="年級" onkeydown="if(event.key==='Enter')applyFilter()"></div>
+            <div class="col-3"><input type="text" id="filterClass" class="form-control" placeholder="班級" onkeydown="if(event.key==='Enter')applyFilter()"></div>
+            <div class="col-3"><input type="text" id="filterSeat" class="form-control" placeholder="座號" onkeydown="if(event.key==='Enter')applyFilter()"></div>
+            <div class="col-3"><button class="btn btn-primary w-100" onclick="applyFilter()">🔍 搜尋</button></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr><th>時間</th><th>班級座號</th><th>總分</th><th>正確率</th><th>操作</th></tr>
+              </thead>
+              <tbody id="tableBody"></tbody>
+            </table>
+          </div>
+          <div id="emptyMsg" class="text-center p-3 text-muted" style="display:none">暫無符合資料</div>
+          <div id="tablePagination" class="d-flex justify-content-center gap-3 p-2 border-top" style="display:none;"></div>
+        </div>
+      </div>
+
+      <!-- 📤 上傳閱卷（含 V3 新增 ①：手機隨拍隨閱面板） -->
+      <div class="tab-pane fade" id="upload">
+        <div class="card p-4">
+          <h3 class="text-center mb-3">📤 閱卷中心</h3>
+          <p class="text-muted text-center mb-3">支援手機隨拍隨閱，或批量上傳圖片 (JPG/PNG) 與 PDF 格式</p>
+
+          <!-- V3 新增 ①：手機隨拍隨閱啟動鈕與相機預覽面板 -->
+          <div class="d-grid gap-2 mb-3">
+            <button type="button" id="startScanBtn" class="btn btn-success btn-lg fw-bold shadow-sm" onclick="Scan.start()">
+              📷 拍攝閱卷（手機隨拍隨閱）
+            </button>
+          </div>
+          <input type="file" id="cameraFallbackInput" accept="image/*" capture="environment" style="display:none;" onchange="onFilesSelected(this.files)">
+
+          <div id="scanPanel" class="d-none mb-4">
+            <div class="position-relative">
+              <video id="scanVideo" playsinline muted autoplay
+                     style="width:100%; border-radius:12px; background:#000;"></video>
+              <img id="scanFreeze" class="scan-freeze" alt="">
+              <canvas id="scanOverlay" class="position-absolute top-0 start-0 w-100 h-100" style="pointer-events:none;"></canvas>
+              <div id="scanHint" class="scan-hint">將答案卡四角對準畫面，偵測到後自動拍攝</div>
+              <div id="scanResult" class="scan-result d-none"></div>
+            </div>
+            <div class="d-flex gap-2 mt-2">
+              <button id="torchBtn" class="btn btn-outline-light d-none" onclick="Scan.toggleTorch()">💡 補光</button>
+              <button id="shotBtn"  class="btn btn-primary flex-grow-1" onclick="Scan.capture()">📸 手動拍攝</button>
+              <button id="stopBtn"  class="btn btn-outline-secondary"  onclick="Scan.stop()">完成</button>
+            </div>
+            <div id="scanStats" class="mt-2 text-center"></div>
+          </div>
+
+          <!-- 拖放上傳區域 -->
+          <div id="dropZone" class="drop-zone border-2 border-dashed border-secondary rounded-3 p-5 text-center mb-4 bg-light"
+               ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event)"
+               onclick="startFileSelection()" style="cursor: pointer; transition: all 0.2s;">
+            <div class="drop-zone-icon mb-3" style="font-size: 48px;">📁</div>
+            <h5 class="fw-bold mb-2" id="dropZoneText">拖放檔案到此處，或點擊選擇檔案</h5>
+            <p class="text-muted small mb-0">支援多檔案選擇：JPG、PNG、BMP、TIFF、WebP、PDF</p>
+            <div class="mt-2">
+              <span class="badge bg-secondary">可拖放多個檔案</span>
+              <span class="badge bg-info ms-1">PDF 會自動轉換每頁</span>
+            </div>
+          </div>
+
+          <!-- 待閱卷檔案清單（按鈕收合） -->
+          <div id="pendingListArea" class="text-center mb-3" style="display:none;">
+            <div class="d-flex justify-content-center align-items-center gap-2 flex-wrap">
+              <button type="button" class="btn btn-outline-primary" onclick="togglePendingList()">
+                📋 已選擇 <span id="pendingCount">0</span> 個檔案 <span id="pendingToggleArrow">▾</span>
+              </button>
+              <button type="button" class="btn btn-outline-danger btn-sm" onclick="clearPendingFiles()">🗑 清空</button>
+            </div>
+            <div id="pendingList" class="card card-body border-primary text-start list-group list-group-flush mt-2 py-0 mx-auto" style="display:none; max-width: 640px;"></div>
+          </div>
+
+          <input type="file" id="fileInput" accept="image/*,application/pdf" multiple style="display: none;" onchange="onFilesSelected(this.files)">
+          
+          <!-- 效能設定區 -->
+          <div class="mb-3 p-3 bg-light rounded border">
+            <h6 class="mb-2 fw-bold">⚙️ 效能設定</h6>
+            
+            <!-- 速度模式開關 (僅開發者模式可見) -->
+            <div class="form-check form-switch mb-2" id="speedModeSection" style="display:none;">
+              <input class="form-check-input" type="checkbox" id="speedMode" style="transform: scale(1.3);">
+              <label class="form-check-label fw-bold" for="speedMode" style="font-size: 1rem;">
+                ⚡ 速度模式 (不存檔，速度提升 3-5 倍)
+              </label>
+            </div>
+            
+            <!-- 並列演算數量設定 -->
+            <div class="mb-2 d-flex align-items-center gap-2 flex-wrap">
+              <label class="form-label fw-bold mb-0" for="concurrencySelect">⚡ 並列演算數量：</label>
+              <select id="concurrencySelect" class="form-select form-select-sm fw-bold" style="width: auto;" onchange="setConcurrency(parseInt(this.value))">
+                <option value="1">1（最穩定）</option>
+                <option value="2" selected>2（建議）</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+                <option value="7" class="dev-only-opt" hidden>7 (開發者)</option>
+                <option value="8" class="dev-only-opt" hidden>8 (開發者)</option>
+                <option value="9" class="dev-only-opt" hidden>9 (開發者)</option>
+                <option value="10" class="dev-only-opt" hidden>10 (開發者)</option>
+                <option value="11" class="dev-only-opt" hidden>11 (開發者)</option>
+                <option value="12" class="dev-only-opt" hidden>12 (開發者)</option>
+                <option value="13" class="dev-only-opt" hidden>13 (開發者)</option>
+                <option value="14" class="dev-only-opt" hidden>14 (開發者)</option>
+                <option value="15" class="dev-only-opt" hidden>15 (開發者)</option>
+                <option value="16" class="dev-only-opt" hidden>16 (開發者)</option>
+              </select>
+              <span class="badge bg-warning text-dark ms-2" id="devModeHint" style="display:none; font-size: 0.7rem;">需開發者模式</span>
+            </div>
+
+            <!-- 穩定模式開關 -->
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" id="stableMode" style="transform: scale(1.3);">
+              <label class="form-check-label fw-bold" for="stableMode" style="font-size: 1rem;">
+                🐢 穩定模式 (低效能裝置適用)
+              </label>
+              <div class="form-text">開啟後：並行數固定 1、每張間隔 1 秒、每 100 張自動休息 3 秒，犧牲速度換取最高穩定度</div>
+            </div>
+
+            <small class="text-muted">建議值: 2-4 (裝置效能好可調高，過高可能導致不穩定)</small>
+          </div>
+          
+          <!-- 自動扣分設定 -->
+          <div class="mb-3 p-3 bg-light rounded border text-start">
+            <h6 class="mb-2 fw-bold">📋 自動扣分設定</h6>
+            <div class="d-flex align-items-center gap-3 flex-wrap">
+              <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" id="autoDeductionToggle" checked style="transform: scale(1.2); margin-right: 8px;" onchange="saveAutoDeductionSetting()">
+                <label class="form-check-label fw-bold" for="autoDeductionToggle">未填年級/班級/座號時自動扣分</label>
+              </div>
+              <div class="d-flex align-items-center gap-1">
+                <label class="small fw-bold text-nowrap" for="autoDeductionScore">扣分數：</label>
+                <input type="number" id="autoDeductionScore" class="form-control form-control-sm" value="5" min="0" max="999" style="width: 70px;" onchange="saveAutoDeductionSetting()">
+                <small class="text-muted">分</small>
+              </div>
+            </div>
+          </div>
+
+          <!-- 年級→答案集對應設定 -->
+          <div class="mb-3 p-3 bg-light rounded border text-start">
+            <h6 class="mb-2 fw-bold">📋 年級答案集對應</h6>
+            <div class="row g-2 align-items-center">
+              <div class="col-12 mb-2">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                  <label class="small fw-bold text-nowrap" for="noGradeAnswerSetSelect">❓ 年級未偵測時答案集：</label>
+                  <select id="noGradeAnswerSetSelect" class="form-select form-select-sm" style="width: 180px;"></select>
+                  <small class="text-muted">未設定時：優先用「年級最小且有設定」的答案集，否則第一個有資料的答案集</small>
+                </div>
+              </div>
+              <div class="col-12">
+                <div id="gradeAnswerSetMapContainer" class="d-flex flex-wrap gap-2"></div>
+                <button id="addGradeBtn" class="btn btn-sm btn-outline-success mt-2" onclick="addGradeSelector()">＋ 添加年級</button>
+              </div>
+              <div class="col-12 mt-2">
+                <button class="btn btn-sm btn-outline-primary" onclick="saveGradeAnswerSetMap()">💾 儲存年級對應</button>
+                <small class="text-muted ms-2">設定的年級會自動套用對應的答案集閱卷</small>
+              </div>
+            </div>
+          </div>
+
+          <button class="btn btn-primary btn-lg mt-2" onclick="startGrading()">🚀 開始閱卷</button>
+          
+          <div id="processArea" class="mt-4" style="display:none; text-align: left;">
+            <h6>處理日誌：</h6>
+            <div id="logConsole" class="log-box"></div>
+            <div id="finishMsg" class="alert alert-success mt-2" style="display:none;">🎉 所有檔案處理完畢！</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 📝 標準答案設定 -->
+      <div class="tab-pane fade" id="setup">
+        <div class="card p-4">
+          <h5 class="mb-3">標準答案設定</h5>
+          <div class="alert alert-info small mb-3">
+            <strong>💡 使用說明：</strong>
+            <ul class="mb-0">
+              <li><strong>答案欄位：</strong>可輸入 A、B、C、D 或兩個選項都正確如 A/B，答兩個選項才給分，如 AB。未輸入的欄位將自動視為 <code>X</code>（不計分）</li>
+              <li><strong>配分欄位：</strong>必須全部輸入，未輸入的配分預設為 0</li>
+              <li><strong>快捷鍵：</strong>數字 <code>1</code>→A、<code>2</code>→B、<code>3</code>→C、<code>4</code>→D、<code>5</code>→/、<code>Q</code> 或 <code>Enter</code>→下一題</li>
+              <li><strong>答案集管理：</strong>可儲存多組答案（不同考試），「📥 [Excel]」為從 Excel 匯入的答案集、「⚙️ [系統]」為系統上手動設定的答案集</li>
+            </ul>
+          </div>
+
+          <div class="mb-3 d-flex justify-content-end">
+            <button class="btn btn-outline-warning btn-sm" onclick="event.stopPropagation(); showShortcutsHelp()" title="顯示快捷鍵對照表">⌨️ 快捷鍵</button>
+          </div>
+
+          <!-- Excel 匯入 -->
+          <div class="card border-success p-3 mb-3">
+            <h6 class="fw-bold text-success mb-1">📥 從 Excel 匯入</h6>
+            <div class="text-muted small mb-2">選取 Excel 檔案 → 匯入後會自動命名並另存為「📥 [Excel]」答案集</div>
+            <div class="row g-2 align-items-center">
+              <div class="col-12 col-md-8">
+                <div class="input-group input-group-sm">
+                  <input type="file" id="excelImportFile" accept=".xlsx,.xls" class="form-control form-control-sm" style="display:none;">
+                  <input type="text" id="excelFileName" class="form-control form-control-sm" placeholder="尚未選擇檔案" readonly>
+                  <button class="btn btn-outline-secondary btn-sm" onclick="document.getElementById('excelImportFile').click()">📂 選擇 Excel 檔案</button>
+                  <button class="btn btn-success btn-sm" onclick="importAnswersFromExcel()">📥 匯入答案</button>
+                </div>
+              </div>
+              <div class="col-12 col-md-4">
+                <small class="text-muted">支援 .xlsx / .xls，格式：第1列答案、第2列配分，或 A→答案 B→配分</small>
+              </div>
+            </div>
+          </div>
+
+          <!-- 答案集管理（系統手動設定） -->
+          <div class="card border-primary p-3 mb-3">
+            <h6 class="fw-bold text-primary mb-1">⚙️ 系統手動設定</h6>
+            <div class="text-muted small mb-2">在下方答案方格中輸入答案與配分後，儲存為答案集</div>
+            <div class="row g-2 align-items-center">
+              <div class="col-6 col-md-5">
+                <input type="text" id="answerSetName" class="form-control form-control-sm" placeholder="答案集名稱 (如：第一次段考)">
+              </div>
+              <div class="col-6 col-md-3">
+                <button class="btn btn-sm btn-outline-primary w-100" onclick="saveCurrentAnswerSet()">💾 儲存答案集</button>
+              </div>
+              <div class="col-12 col-md-4">
+                <button class="btn btn-sm btn-outline-info w-100" onclick="openAnswerSetManager()">📚 管理答案集</button>
+              </div>
+              <div class="col-12 small text-muted">
+                <span class="me-3">📥 [Excel] = 從 Excel 匯入</span>
+                <span>⚙️ [系統] = 在系統上手動設定</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 答案集管理彈窗 -->
+          <div class="modal fade" id="answerSetManagerModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-centered">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h5 class="modal-title">📚 管理答案集</h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+                </div>
+                <div class="modal-body">
+                  <div class="table-responsive" style="max-height: 60vh;">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                      <thead>
+                        <tr>
+                          <th>名稱</th>
+                          <th>來源</th>
+                          <th>題數</th>
+                          <th>建立時間</th>
+                          <th class="text-end">操作</th>
+                        </tr>
+                      </thead>
+                      <tbody id="answerSetManagerBody"></tbody>
+                    </table>
+                    <div id="answerSetManagerEmpty" class="text-muted text-center py-4" style="display:none;">尚無已儲存的答案集</div>
+                  </div>
+                </div>
+                <div class="modal-footer">
+                  <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">關閉</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ans-grid" id="ansGrid"></div>
+          <div class="mt-3 d-flex justify-content-between align-items-center bg-light p-2 border rounded">
+            <h4 id="totalScoreDisplay" class="mb-0 fw-bold text-success">總配分：0 分</h4>
+            <div class="d-flex gap-2">
+              <button class="btn btn-outline-danger" onclick="clearAllAnswers()" title="清空所有答案和配分">🗑️ 清空答案</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 📐 校正圖片 -->
+      <div class="tab-pane fade" id="calibration">
+        <div class="card p-4">
+          <div class="row">
+            <div class="col-md-4">
+              <h5>📐 位置校正</h5>
+              <div class="mb-3 p-2 border border-warning rounded bg-light">
+                <label class="form-label fw-bold text-dark small mb-1">📂 選擇預覽圖片</label>
+                <input type="file" id="calibFileInput" accept="image/*,application/pdf" class="form-control form-control-sm">
+              </div>
+              <div class="mb-3 p-2 border border-info rounded bg-light">
+                <label class="form-label fw-bold text-dark small mb-2">💡 調整參數說明</label>
+                <ul class="small text-muted mb-0 ps-3">
+                  <li><strong>答案框大小</strong>：調整答案選項的識別區域大小</li>
+                  <li><strong>非零像素作答門檻</strong>：太低會讓擦拭造成錯誤，太高會無法判讀到正確答案</li>
+                  <li><strong>左側定位點偵測</strong>：開啟時以左側定位點找列高，數量錯誤時改用絕對座標；關閉時完全以絕對座標判讀</li>
+                  <li><strong>絕對座標</strong>：四角定位拉直後答案格的固定位置，成功以左側定位點閱讀時會自動學習（含各列 Y 座標），也可手動微調</li>
+                </ul>
+              </div>
+              <div id="paramControls" class="bg-light p-2 border rounded"></div>
+              <div class="mt-3 d-grid gap-2">
+                <button class="btn btn-warning" onclick="previewCalibration()">👁️ 產生預覽圖</button>
+                <button class="btn btn-success" onclick="saveSystemParams()">💾 儲存參數</button>
+              </div>
+            </div>
+            <div class="col-md-8 text-center border rounded bg-secondary d-flex align-items-center justify-content-center" style="min-height: 400px; overflow:hidden;">
+              <img id="calibPreviewImg" class="img-fluid" style="display:none; max-height: 800px;">
+              <div id="calibPlaceholder" class="text-white">請先在左側選擇一張圖片<br>再按產生預覽圖</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 📈 圖表分析 -->
+      <div class="tab-pane fade" id="chart">
+        <div class="card p-3 mb-3">
+          <div class="row g-2">
+            <div class="col-4"><input type="text" id="chartGrade" class="form-control" placeholder="輸入年級 (留白代表全部)"></div>
+            <div class="col-4"><input type="text" id="chartClass" class="form-control" placeholder="輸入班級 (留白代表全部)"></div>
+            <div class="col-4"><button class="btn btn-primary w-100 fw-bold" onclick="loadChartData()">📊 分析</button></div>
+          </div>
+          <hr class="my-2">
+          <div class="row g-2">
+            <div class="col-6"><button class="btn btn-info w-100" onclick="showRanking()">🏆 成績排名</button></div>
+            <div class="col-6"><button class="btn btn-secondary w-100" onclick="showClassComparison()">📈 班級比較</button></div>
+          </div>
+        </div>
+
+        <div class="row text-center mb-3 g-2">
+          <div class="col-md-6">
+            <div class="card p-3 border-info shadow-sm h-100 justify-content-center">
+              <h6 class="text-info fw-bold mb-2">總人數 / 及格人數</h6>
+              <h3 id="chartSummaryCount" class="mb-0 text-dark fw-bold">0 / 0</h3>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="card p-3 border-success shadow-sm h-100 justify-content-center">
+              <h6 class="text-success fw-bold mb-2">平均及格率</h6>
+              <h3 id="chartSummaryRate" class="mb-0 text-dark fw-bold">0%</h3>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3">
+          <div class="col-12">
+            <div class="card p-3 shadow-sm">
+              <h5 class="fw-bold text-center text-secondary mb-3">🏆 分數級距分布</h5>
+              <canvas id="scoreChart" style="max-height: 250px;"></canvas>
+            </div>
+          </div>
+          <div class="col-12">
+            <div class="card p-3 shadow-sm">
+              <h5 class="fw-bold text-center text-secondary mb-3">🎯 各題答對率分析</h5>
+              <canvas id="rateChart" style="max-height: 300px;"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- ☁️ 線上同步 -->
+      <div class="tab-pane fade" id="gas">
+        <div class="card p-4">
+          <h4 class="fw-bold text-primary mb-4">☁️ Google Apps Script 線上同步</h4>
+          
+          <!-- 設定區域 -->
+          <div class="card p-3 mb-4 bg-light">
+            <h5 class="fw-bold mb-3">⚙️ 連線設定</h5>
+            <div class="row g-2 mb-3">
+              <div class="col-12">
+                <label class="form-label small fw-bold">Google Apps Script Web App URL</label>
+                <input type="text" id="gasUrl" class="form-control" placeholder="https://script.google.com/macros/s/.../exec">
+                <div class="form-text">請貼上 Google Apps Script 部署後的 Web App URL</div>
+              </div>
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-12 col-md-6">
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" id="gasEnabled">
+                  <label class="form-check-label fw-bold" for="gasEnabled">啟用 Google Apps Script 功能</label>
+                </div>
+              </div>
+              <div class="col-12 col-md-6">
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" id="gasAutoUpload">
+                  <label class="form-check-label" for="gasAutoUpload">閱卷後自動上傳</label>
+                </div>
+              </div>
+            </div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-primary" onclick="saveGasConfig()">💾 儲存設定</button>
+              <button class="btn btn-secondary" onclick="loadGasConfig()">🔄 重新載入</button>
+            </div>
+          </div>
+          
+          <!-- 上傳區域 -->
+          <div class="card p-3">
+            <h5 class="fw-bold mb-3">📤 上傳成績資料</h5>
+            <div class="row g-2 mb-3">
+              <div class="col-12 col-md-6">
+                <label class="form-label small fw-bold">科目名稱</label>
+                <input type="text" id="subjectName" class="form-control" placeholder="例如：數學">
+              </div>
+              <div class="col-12 col-md-6">
+                <label class="form-label small fw-bold">科目編號</label>
+                <input type="text" id="subjectNumber" class="form-control" placeholder="例如：MATH-001">
+              </div>
+            </div>
+            <div class="alert alert-info small mb-3">
+              <strong>💡 注意事項：</strong><br>
+              • 上傳時不會包含判斷圖片檔案，僅上傳成績資料<br>
+              • 建議在閱卷完成後再進行上傳<br>
+              • 重複上傳相同資料會自動跳過，不會重複建立<br>
+              <hr>
+              <strong>📚 Google Apps Script 架設教學：</strong><br>
+              <a href="https://sites.google.com/mcjh.ptc.edu.tw/edychie/%E6%93%8D%E4%BD%9C%E5%B0%88%E5%8D%80/%E4%B8%8A%E5%82%B3%E5%90%8C%E6%AD%A5%E6%9E%B6%E8%A8%AD%E6%95%99%E5%AD%B8" target="_blank" class="alert-link">
+                🔗 點擊這裡查看 Google Apps Script 完整架設教學
+              </a>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+              <button class="btn btn-success btn-lg" onclick="uploadToGas()" id="uploadBtn">
+                ☁️ 上傳至 Google Sheets
+              </button>
+              <button class="btn btn-info btn-lg" onclick="getSortedDataFromGas()" id="downloadBtn">
+                📥 從 Google Sheets 獲取排序數據
+              </button>
+            </div>
+            <div id="uploadStatus" class="mt-3" style="display: none;">
+              <div class="progress" style="height: 25px;">
+                <div class="progress-bar progress-bar-striped progress-bar-animated" 
+                     role="progressbar" style="width: 0%" id="uploadProgressBar">
+                  準備上傳...
+                </div>
+              </div>
+              <div id="uploadResult" class="mt-2"></div>
+            </div>
+          </div>
+          
+          <!-- 說明區域 -->
+          <div class="card p-3 mt-4 bg-light">
+            <h5 class="fw-bold mb-3">📖 使用說明</h5>
+            <ol class="small">
+              <li>在 Google Apps Script 中建立新專案，貼上提供的程式碼</li>
+              <li>部署為 Web App，取得 URL（需設定：執行為我、存取權限：任何人）</li>
+              <li>將 URL 貼到上方的「Google Apps Script Web App URL」欄位</li>
+              <li>啟用功能並測試連線</li>
+              <li>輸入科目名稱和編號，點擊上傳</li>
+              <li>資料將自動同步到 Google Sheets，並建立統計圖表</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 🔍 錯題分析 -->
+      <div class="tab-pane fade" id="analysis">
+        <div class="card p-4">
+          <h4 class="fw-bold text-primary mb-4">🔍 AI 錯題分析</h4>
+          
+          <!-- Gemini API 設定區 -->
+          <div class="accordion mb-4" id="geminiConfigAccordion">
+            <div class="accordion-item">
+              <h2 class="accordion-header">
+                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#geminiConfigCollapse">
+                  ⚙️ Gemini API 設定
+                </button>
+              </h2>
+              <div id="geminiConfigCollapse" class="accordion-collapse collapse" data-bs-parent="#geminiConfigAccordion">
+                <div class="accordion-body">
+                  <div class="row g-2 mb-3">
+                    <div class="col-12">
+                      <label class="form-label small fw-bold">Gemini API Key</label>
+                      <input type="text" id="geminiApiKey" class="form-control" placeholder="貼上 API Key (以 AIza 開頭)">
+                      <div class="form-text">
+                        <a href="https://aistudio.google.com/apikey" target="_blank">🔗 點此取得 API Key</a> 
+                        | 格式：AIza... (約 39 字元)
+                      </div>
+                    </div>
+                    <div class="col-12 col-md-6">
+                      <label class="form-label small fw-bold">模型名稱</label>
+                      <select id="geminiModel" class="form-select">
+                        <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro</option>
+                        <option value="gemini-3-flash-preview">Gemini 3 Flash</option>
+                        <option value="gemini-2.5-pro-exp-03-25">Gemini 2.5 Pro</option>
+                        <option value="gemini-2.5-flash-preview-04-17">Gemini 2.5 Flash</option>
+                        <option value="gemini-2.0-flash">Gemini 2.0 Flash (推薦)</option>
+                        <option value="gemini-2.0-flash-lite">Gemini 2.0 Flash Lite</option>
+                      </select>
+                    </div>
+                    <div class="col-12 col-md-6">
+                      <label class="form-label small fw-bold">狀態</label>
+                      <div id="geminiStatus" class="form-control bg-light">檢查中...</div>
+                    </div>
+                    <div class="col-12 mt-2">
+                      <label class="form-label small fw-bold">自訂模型（可新增其他 Gemini 模型）</label>
+                      <div class="input-group">
+                        <input type="text" id="geminiCustomModelInput" class="form-control" placeholder="輸入模型名稱，例如 gemini-1.5-pro-002">
+                        <button class="btn btn-outline-primary" type="button" onclick="addGeminiCustomModel()">＋ 新增</button>
+                      </div>
+                      <div id="customModelList" class="mt-2"></div>
+                      <div class="form-text">新增的自訂模型會出現在「模型名稱」下拉選單中，可直接在執行分析時選用。</div>
+                    </div>
+                  </div>
+                  <div class="d-flex gap-2">
+                    <button class="btn btn-primary" onclick="saveGeminiConfig()">💾 儲存設定</button>
+                    <button class="btn btn-secondary" onclick="loadGeminiConfig()">🔄 重新載入</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- 分析設定區 -->
+          <div class="card p-3 mb-4 bg-light">
+            <h5 class="fw-bold mb-3">📊 分析設定</h5>
+            <div class="row g-2 mb-3">
+              <div class="col-12 col-md-4">
+                <label class="form-label small fw-bold">科目名稱</label>
+                <input type="text" id="analysisSubject" class="form-control" placeholder="例如：數學第二次段考">
+              </div>
+              <div class="col-6 col-md-4">
+                <label class="form-label small fw-bold">年級篩選</label>
+                <input type="text" id="analysisGrade" class="form-control" placeholder="留白=全部">
+              </div>
+              <div class="col-6 col-md-4">
+                <label class="form-label small fw-bold">班級篩選</label>
+                <input type="text" id="analysisClass" class="form-control" placeholder="留白=全部">
+              </div>
+            </div>
+            
+            <!-- 題目輸入方式 -->
+            <div class="mb-3">
+              <label class="form-label small fw-bold">題目輸入方式</label>
+              <div class="btn-group w-100" role="group">
+                <input type="radio" class="btn-check" name="inputMethod" id="methodUpload" value="upload" checked>
+                <label class="btn btn-outline-primary" for="methodUpload">📤 上傳檔案</label>
+                <input type="radio" class="btn-check" name="inputMethod" id="methodText" value="text">
+                <label class="btn btn-outline-primary" for="methodText">📝 貼上文字</label>
+              </div>
+            </div>
+            
+            <!-- 檔案上傳區 -->
+            <div id="uploadArea" class="mb-3">
+              <label class="form-label small fw-bold">上傳題目檔案</label>
+              <input type="file" id="analysisFileInput" accept=".txt,.docx,.pdf,.jpg,.jpeg,.png" class="form-control">
+              <div class="form-text">支援 .txt、.docx、.pdf、.jpg、.png 格式</div>
+            </div>
+            
+            <!-- 文字輸入區 -->
+            <div id="textArea" class="mb-3" style="display:none;">
+              <label class="form-label small fw-bold">貼上題目內容</label>
+              <textarea id="questionsText" class="form-control" rows="8" placeholder="請將題目內容貼上此處...
+
+格式範例：
+第一題：計算 3+5=?
+第二題：下列何者為質數？
+..."></textarea>
+            </div>
+            
+            <div class="d-grid">
+              <button class="btn btn-lg btn-success" onclick="runErrorAnalysis()" id="analyzeBtn">
+                🚀 開始分析
+              </button>
+            </div>
+          </div>
+          
+          <!-- 分析結果顯示區 -->
+          <div id="analysisResultArea" style="display:none;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h5 class="fw-bold text-success mb-0">📋 分析結果</h5>
+              <span class="badge bg-info" id="analysisStudentCount"></span>
+            </div>
+            <div class="card p-4 bg-white border">
+              <div id="analysisResultContent" class="analysis-content" style="line-height: 1.8;"></div>
+            </div>
+          </div>
+          
+          <!-- 歷史紀錄區 -->
+          <div class="card p-3 mt-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h5 class="fw-bold mb-0">📚 分析歷史紀錄</h5>
+              <button class="btn btn-sm btn-outline-secondary" onclick="loadAnalysisHistory()">🔄 刷新</button>
+            </div>
+            <div id="analysisHistoryList" class="list-group">
+              <div class="text-center text-muted p-3">載入中...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 📁 資料模式與判斷圖片存檔位置（含 V3 新增 ③：資料模式切換） -->
+      <div class="tab-pane fade" id="image-location">
+        <div class="card p-4">
+
+          <!-- V3 新增 ③：設定分頁「資料模式」（雲端 / 本機） -->
+          <div id="dataModeCard" class="card border-primary mb-4">
+            <div class="card-header bg-primary text-white fw-bold d-flex justify-content-between align-items-center">
+              <span>🔄 資料儲存模式（雲端 / 本機）</span>
+              <span id="currentModeBadge" class="badge bg-light text-primary">雲端模式</span>
+            </div>
+            <div class="card-body">
+              <!-- 偵測到 127.0.0.1:5000 可達時的提示橫幅 -->
+              <div id="localServerAlert" class="alert alert-success py-2 px-3 small d-none">
+                💻 偵測到本機 V2 後端（<code>http://127.0.0.1:5000</code>）正在運行，可切換至「本機模式」直接沿用本機資料庫與資料夾。
+              </div>
+
+              <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                  <div class="form-check p-3 border rounded bg-light h-100">
+                    <input class="form-check-input" type="radio" name="dataMode" id="dataModeCloud" value="cloud" checked onchange="setDataMode('cloud')">
+                    <label class="form-check-label fw-bold" for="dataModeCloud">
+                      ☁️ 雲端模式（Google Apps Script）
+                    </label>
+                    <div class="form-text mt-1">
+                      適合手機／平板／跨裝置使用；離線時自動暫存於瀏覽器佇列，恢復網路後自動同步。
+                    </div>
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <div class="form-check p-3 border rounded bg-light h-100">
+                    <input class="form-check-input" type="radio" name="dataMode" id="dataModeLocal" value="local" onchange="setDataMode('local')">
+                    <label class="form-check-label fw-bold" for="dataModeLocal">
+                      💻 本機模式（127.0.0.1:5000 V2 後端）
+                    </label>
+                    <div class="form-text mt-1">
+                      搭配 V2 桌面版 EXE 或本機 Python 伺服器使用，資料與標記圖片直接存於本機磁碟。
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <small class="text-muted">需要將 V2 本機 <code>database.json</code> 匯入 Google Sheets？</small>
+                <a href="tools/migrate.html" target="_blank" class="btn btn-sm btn-outline-primary">
+                  📦 開啟資料遷移工具
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <h5 class="fw-bold mb-3">📁 圖片存檔位置設定</h5>
+          
+          <div class="alert alert-info">
+            <h6 class="alert-heading fw-bold">💡 功能說明</h6>
+            <p class="mb-0 small">設定閱卷後答案卡圖片的儲存位置（雲端模式上傳至 Google Drive；本機模式依 <b>日期 / 年級班級</b> 自動分類存放）：<br>
+            <code>{存檔資料夾}\2026-06-30\7年1班\7_01_23_20260630120000.jpg</code></p>
+          </div>
+          
+          <div class="card bg-light border-0 mb-4">
+            <div class="card-body">
+              <h5 class="fw-bold mb-3">📌 目前存檔位置（本機模式）</h5>
+              <div class="input-group">
+                <input type="text" id="currentImagePath" class="form-control bg-white" readonly value="">
+                <button class="btn btn-outline-secondary" type="button" onclick="browseFolder()">📂 瀏覽</button>
+              </div>
+              <div class="form-text mt-2">
+                ✔ 此路徑為本機模式圖片實際存檔位置，預設在程式所在資料夾的 <code>scores\</code> 目錄。<br>
+                ✔ 編輯成績時系統會從此資料夾（或雲端 Drive URL）讀取圖片。
+              </div>
+            </div>
+          </div>
+          
+          <div class="card border-0">
+            <div class="card-body">
+              <h5 class="fw-bold mb-3">⚙️ 儲存設定</h5>
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <div class="form-check form-switch mb-2">
+                    <input class="form-check-input" type="checkbox" id="saveMarkedImages" checked>
+                    <label class="form-check-label fw-bold" for="saveMarkedImages">儲存標記後的圖片</label>
+                  </div>
+                  <div class="form-text">儲存包含偵測框和分數標記的圖片</div>
+                </div>
+                <div class="col-md-6">
+                  <div class="form-check form-switch mb-2">
+                    <input class="form-check-input" type="checkbox" id="autoCreateFolders" checked>
+                    <label class="form-check-label fw-bold" for="autoCreateFolders">自動建立子資料夾</label>
+                  </div>
+                  <div class="form-text">依 <b>日期/年級班級</b> 自動建立子資料夾分類</div>
+                </div>
+              </div>
+              
+              <div class="mt-3 p-3 bg-secondary bg-opacity-10 rounded">
+                <h6 class="fw-bold">📂 存檔結構範例</h6>
+                <pre class="mb-0 small" style="line-height:1.6;">
+{存檔資料夾}/
+├── 2026-06-30/
+│   ├── 7年1班/
+│   │   ├── 7_01_23_20260630120000.jpg
+│   │   └── 7_01_24_20260630120001.jpg
+│   └── 8年2班/
+│       └── 8_02_15_20260630120002.jpg
+└── 2026-07-01/
+    └── 9年3班/
+        └── 9_03_08_20260701120000.jpg</pre>
+              </div>
+              
+              <hr class="my-4">
+              
+              <div class="d-flex gap-2 justify-content-end">
+                <button class="btn btn-secondary" onclick="resetImagePath()">🔄 重置為預設</button>
+                <button class="btn btn-success" onclick="saveImageLocation()">💾 儲存設定</button>
+              </div>
+            </div>
+          </div>
+          
+          <div class="alert alert-warning mt-4">
+            <h6 class="alert-heading fw-bold">⚠️ 注意事項</h6>
+            <ul class="mb-0 small">
+              <li>請確保選擇的資料夾有寫入權限（本機模式）</li>
+              <li>建議使用本機磁碟路徑以獲得最佳存取速度</li>
+              <li>變更儲存位置後，<b>已存在的圖片不會自動搬移</b>到新位置，需手動搬移</li>
+              <li>編輯成績時，系統會依序嘗試：雲端圖檔 URL → 設定的存檔路徑 → 程式所在資料夾的 <code>scores\</code></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 🔐 開發者模式 -->
+      <div class="tab-pane fade" id="dev">
+        <div class="card p-4">
+          <div id="devLoginForm">
+            <h5 class="fw-bold text-primary mb-3">🔐 開發者模式</h5>
+            <div class="alert alert-warning small">
+              <strong>⚠️ 注意：</strong>開發者模式僅限系統管理員使用。進入後可管理校正參數及開發者帳號。
+            </div>
+            <div class="card bg-light border-0 p-4 mb-3" style="max-width: 400px;">
+              <h6 class="fw-bold mb-3">請輸入帳號密碼</h6>
+              <div class="mb-2">
+                <label class="form-label small fw-bold">帳號</label>
+                <input type="text" id="devUsername" class="form-control" placeholder="請輸入開發者帳號">
+              </div>
+              <div class="mb-3">
+                <label class="form-label small fw-bold">密碼</label>
+                <input type="password" id="devPassword" class="form-control" placeholder="請輸入密碼" onkeydown="if(event.key==='Enter')devLogin()">
+              </div>
+              <button class="btn btn-primary w-100" onclick="devLogin()">🔓 登入</button>
+              <div id="devLoginError" class="text-danger mt-2 small" style="display:none;"></div>
+            </div>
+          </div>
+          
+          <div id="devPanel" style="display:none;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h5 class="fw-bold text-success mb-0">🔓 開發者模式（已開啟）</h5>
+              <div>
+                <span class="badge bg-info me-2" id="devUserDisplay"></span>
+                <button class="btn btn-outline-danger btn-sm" onclick="devLogout()">🔒 登出</button>
+              </div>
+            </div>
+            
+            <div class="card border-0 bg-light p-3 mb-3">
+              <h6 class="fw-bold mb-3">👤 管理開發者帳號</h6>
+              <div class="row g-2 mb-3">
+                <div class="col-12 col-md-4">
+                  <input type="text" id="newDevUsername" class="form-control" placeholder="新帳號">
+                </div>
+                <div class="col-12 col-md-4">
+                  <input type="password" id="newDevPassword" class="form-control" placeholder="新密碼">
+                </div>
+                <div class="col-12 col-md-4">
+                  <button class="btn btn-success w-100" onclick="addDevAccount()">➕ 新增帳號</button>
+                </div>
+              </div>
+              <div id="devAccountList" class="small"></div>
+              <div id="devAccountMsg" class="mt-2 small" style="display:none;"></div>
+            </div>
+
+            <div class="alert alert-info small mb-0">
+              <strong>💡 說明：</strong>
+              <ul class="mb-0">
+                <li>預設帳號：<code>edychie</code>，預設密碼：<code>mcjhptcedutw</code></li>
+                <li>在開發者模式下，才可修改「校正圖片」的參數</li>
+                <li>離開開發者模式後，校正圖片功能將鎖定為唯讀</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+    </div>
+  </div>
+
+  <!-- ✏️ 考卷編輯與覆核 Modal -->
+  <div class="modal fade" id="reviewModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-fullscreen">
+      <div class="modal-content">
+        <div class="modal-header bg-dark text-white py-2" style="position: relative;">
+          <h5 class="modal-title fw-bold">✏️ 考卷編輯與覆核</h5>
+          <div class="d-flex align-items-center gap-2">
+            <span id="editPageCounter" class="bg-warning text-dark fw-bold px-3 py-1 rounded fs-5" style="box-shadow: 0 2px 8px rgba(255,193,7,0.5); border: 2px solid #ffc107;">第 1 張 / 共 44 張</span>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+        </div>
+        <div class="modal-body p-0" style="background-color: #f1f5f9;">
+          <div class="row g-0 h-100">
+            
+            <div class="col-12 col-lg-7 h-100 d-flex justify-content-center" style="overflow-y: auto; padding: 15px; border-right: 3px solid #cbd5e1; background: #94a3b8;">
+              <img id="reviewImg" src="" style="width: 100%; max-width: 800px; object-fit: contain; border-radius: 4px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.3);">
+            </div>
+            
+            <div class="col-12 col-lg-5 h-100" style="overflow-y: auto; padding: 20px; background: white; position: relative;">
+              <h5 class="fw-bold mb-3 border-bottom pb-2 text-primary">✏️ 修正資料</h5>
+              
+              <div class="row g-2 mb-4 bg-light p-2 rounded border">
+                <div class="col-4"><label class="small text-muted fw-bold">年級</label><input type="text" id="revGrade" class="form-control text-center fw-bold"></div>
+                <div class="col-4"><label class="small text-muted fw-bold">班級</label><input type="text" id="revClass" class="form-control text-center fw-bold"></div>
+                <div class="col-4"><label class="small text-muted fw-bold">座號</label><input type="text" id="revSeat" class="form-control text-center fw-bold text-danger border-danger"></div>
+              </div>
+
+              <label class="small text-muted fw-bold mb-2 d-block">選擇題答案 (1-60)</label>
+              <div id="reviewAnsGrid" class="rev-grid mb-4"></div>
+
+              <!-- 扣分功能區 -->
+              <div class="card border-danger mb-4">
+                <div class="card-header bg-danger text-white py-1">
+                  <h6 class="mb-0 fw-bold">⚠️ 扣分設定</h6>
+                </div>
+                <div class="card-body p-2">
+                  <div class="row g-2 mb-2">
+                    <div class="col-6">
+                      <label class="small text-muted fw-bold">扣分分數</label>
+                      <input type="number" id="revDeductionScore" class="form-control text-center fw-bold text-danger" placeholder="0" min="0" step="0.5">
+                    </div>
+                    <div class="col-6 d-flex align-items-end">
+                      <button class="btn btn-sm btn-outline-danger w-100" onclick="resetDeduction()">重置扣分</button>
+                    </div>
+                  </div>
+                  <div class="mb-2">
+                    <label class="small text-muted fw-bold mb-1">扣分原因（可多選）</label>
+                    <div class="border rounded p-2 bg-white" style="max-height: 150px; overflow-y: auto;">
+                      <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="dedReason1" value="年級填寫錯誤">
+                        <label class="form-check-label small" for="dedReason1">年級填寫錯誤</label>
+                      </div>
+                      <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="dedReason2" value="班級填寫錯誤">
+                        <label class="form-check-label small" for="dedReason2">班級填寫錯誤</label>
+                      </div>
+                      <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="dedReason3" value="座號填寫錯誤">
+                        <label class="form-check-label small" for="dedReason3">座號填寫錯誤</label>
+                      </div>
+                      <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="dedReason6" value="定位點上畫線">
+                        <label class="form-check-label small" for="dedReason6">定位點上畫線</label>
+                      </div>
+                      <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="dedReason7" value="考試作弊">
+                        <label class="form-check-label small" for="dedReason7">考試作弊</label>
+                      </div>
+                      <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="dedReason8" value="其他">
+                        <label class="form-check-label small" for="dedReason8">其他（請於下方填寫）</label>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="mb-2" id="otherReasonDiv" style="display:none;">
+                    <label class="small text-muted fw-bold">其他扣分原因</label>
+                    <input type="text" id="revOtherReason" class="form-control" placeholder="請輸入其他扣分原因">
+                  </div>
+                  <div class="alert alert-info py-1 px-2 mb-0 small">
+                    <strong>💡 提示：</strong>原始分數為 <span id="rawScoreDisplay" class="fw-bold">0</span> 分，扣完後為 <span id="finalScoreDisplay" class="fw-bold text-danger">0</span> 分
+                  </div>
+                </div>
+              </div>
+              
+              <div class="d-grid sticky-bottom bg-white py-3 border-top">
+                <button type="button" class="btn btn-success btn-lg shadow" onclick="saveEdit()">💾 儲存修改</button>
+              </div>
+
+              <div class="pagination-controls" style="position: fixed; bottom: 30px; right: 30px; display: flex; gap: 15px; z-index: 1060;">
+                <button class="page-btn" onclick="prevPage()" style="background-color: #0d6efd; color: white; border: none; padding: 12px 24px; font-size: 16px; font-weight: bold; border-radius: 50px; cursor: pointer; box-shadow: 0 4px 8px rgba(0,0,0,0.2);">上一頁</button>
+                <button class="page-btn" onclick="nextPage()" style="background-color: #0d6efd; color: white; border: none; padding: 12px 24px; font-size: 16px; font-weight: bold; border-radius: 50px; cursor: pointer; box-shadow: 0 4px 8px rgba(0,0,0,0.2);">下一頁</button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 👁️ 詳情比對 Modal -->
+  <div class="modal fade" id="detailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable modal-xl">
+      <div class="modal-content">
+        <div class="modal-header bg-info text-dark py-2">
+          <h5 class="modal-title fw-bold">👁️詳情</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body" style="background-color: #f8f9fa;">
+          <div class="d-flex justify-content-between align-items-center mb-3 p-2 bg-white rounded shadow-sm border">
+            <h5 class="fw-bold mb-0 text-primary" id="modalInfo">年級 班級 座號</h5>
+            <h5 class="fw-bold mb-0 text-danger" id="modalScore">分數</h5>
+          </div>
+          <div id="compareContainer"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="loadingOverlay" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.6); z-index: 9999; justify-content: center; align-items: center; flex-direction: column;">
+    <div class="spinner-border text-light" role="status" style="width: 4rem; height: 4rem;">
+      <span class="visually-hidden">Loading...</span>
+    </div>
+    <div class="text-light mt-3 fs-4 fw-bold">系統處理中，請稍候... ⏳</div>
+  </div>
+
+  <!-- ========== V3 腳本載入（順序：第三方 → 資料層 → 引擎/掃描 → 分頁 → 核心 → 入口） ========== -->
+  <script src="vendor/bootstrap.bundle.min.js"></script>
+  <script src="vendor/chart.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/store/gas.js"></script>
+  <script src="js/store/local.js"></script>
+  <script src="js/store/adapter.js"></script>
+  <script src="js/scoring.js"></script>
+  <script src="js/scan/overlay.js"></script>
+  <script src="js/tabs/list.js"></script>
+  <script src="js/tabs/review.js"></script>
+  <script src="js/tabs/setup.js"></script>
+  <script src="js/tabs/chart.js"></script>
+  <script src="js/tabs/analysis.js"></script>
+  <script src="js/tabs/gas.js"></script>
+  <script src="js/tabs/calibration.js"></script>
+  <script src="js/tabs/dev.js"></script>
+  <script src="js/scan/scan-controller.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

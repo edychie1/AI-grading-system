@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <title>V3 閱卷引擎 Parity 一致性測試</title>
+  <link href="../../vendor/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light p-4">
+  <div class="container" style="max-width: 960px;">
+    <div class="card shadow-sm p-4">
+      <h4 class="fw-bold mb-3">🧪 Python V2 vs opencv.js V3 一致性測試</h4>
+      <div class="row g-3 mb-3">
+        <div class="col-md-6">
+          <label class="form-label fw-bold">1. 選擇 V2 `expected.json`</label>
+          <input id="expFile" type="file" accept=".json" class="form-control">
+          <div class="form-text">格式：{ "檔名.jpg": { "grade":"7", "cls":"1", "seat":"5", "answers":["A",...] } }</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-bold">2. 選擇對應樣卷圖片（可多選）</label>
+          <input id="imgFiles" type="file" accept="image/*" multiple class="form-control">
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="runParity()">▶️ 開始逐題比對</button>
+      <div id="summary" class="alert alert-secondary mt-3 mb-2">等待開始…</div>
+      <table class="table table-sm table-bordered bg-white">
+        <thead class="table-light">
+          <tr><th>檔名</th><th>耗時 (ms)</th><th>基本資料</th><th>60 題差異</th><th>結果</th></tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+  <script src="../../js/config.js"></script>
+  <script>
+    const worker = new Worker('../../js/engine/worker.js');
+    let seq = 0;
+    const pending = new Map();
+    worker.onmessage = (e) => {
+      const p = pending.get(e.data.id);
+      if (!p) return;
+      pending.delete(e.data.id);
+      e.data.ok ? p.resolve(e.data.result) : p.reject(new Error(e.data.error));
+    };
+    const callWorker = (cmd, payload, transfer = []) => new Promise((resolve, reject) => {
+      const id = ++seq;
+      pending.set(id, { resolve, reject });
+      worker.postMessage({ id, cmd, payload }, transfer);
+    });
+
+    async function runParity() {
+      const expFile = document.getElementById('expFile').files[0];
+      const files = Array.from(document.getElementById('imgFiles').files || []);
+      if (!expFile || !files.length) return alert('請選擇 expected.json 與樣卷圖片');
+
+      const expected = JSON.parse(await expFile.text());
+      const tbody = document.getElementById('tbody');
+      tbody.innerHTML = '';
+
+      let pass = 0;
+      let totalMs = 0;
+
+      for (const file of files) {
+        const exp = expected[file.name];
+        if (!exp) continue;
+
+        const bmp = await createImageBitmap(file);
+        const canvas = Object.assign(document.createElement('canvas'), { width: bmp.width, height: bmp.height });
+        canvas.getContext('2d').drawImage(bmp, 0, 0);
+        const imgData = canvas.getContext('2d').getImageData(0, 0, bmp.width, bmp.height);
+        bmp.close();
+
+        const t0 = performance.now();
+        const res = await callWorker('grade', {
+          data: imgData.data.buffer, w: imgData.width, h: imgData.height,
+          params: DEFAULT_PARAMS, skipAnnotate: true
+        }, [imgData.data.buffer]);
+        const ms = Math.round(performance.now() - t0);
+        totalMs += ms;
+
+        const infoOk = res.ok &&
+          String(res.detected_grade) === String(exp.grade) &&
+          String(res.detected_class) === String(exp.cls) &&
+          String(res.detected_seat) === String(exp.seat);
+
+        const diffs = [];
+        if (res.ok) {
+          for (let i = 0; i < 60; i++) {
+            const a = String(res.answers[i] || 'X').toUpperCase();
+            const b = String(exp.answers[i] || 'X').toUpperCase();
+            if (a !== b) diffs.push(`Q${i + 1}:${a}≠${b}`);
+          }
+        }
+
+        const isPass = infoOk && diffs.length === 0;
+        if (isPass) pass++;
+
+        tbody.insertAdjacentHTML('beforeend', `
+          <tr class="${isPass ? 'table-success' : 'table-danger'}">
+            <td>${file.name}</td>
+            <td>${ms}</td>
+            <td>${res.ok ? `${res.detected_grade}-${res.detected_class}-${res.detected_seat}` : res.msg}</td>
+            <td class="small">${diffs.length ? diffs.join(', ') : '0 差異'}</td>
+            <td class="fw-bold">${isPass ? 'PASS' : 'FAIL'}</td>
+          </tr>
+        `);
+      }
+
+      const tested = tbody.children.length;
+      const avg = tested ? Math.round(totalMs / tested) : 0;
+      const sum = document.getElementById('summary');
+      sum.className = `alert mt-3 mb-2 ${pass === tested && tested > 0 ? 'alert-success' : 'alert-warning'}`;
+      sum.textContent = `測試完成：${pass} / ${tested} 通過（平均 ${avg} ms / 張）`;
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>V2 → V3 資料遷移工具</title>
+  <link href="../vendor/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light p-4">
+  <div class="container" style="max-width: 720px;">
+    <div class="card shadow-sm p-4">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h4 class="fw-bold mb-0">🚚 V2 `database.json` → V3 雲端遷移工具</h4>
+        <a href="../index.html" class="btn btn-outline-secondary btn-sm">← 返回系統</a>
+      </div>
+      <div class="mb-3">
+        <label class="form-label fw-bold">GAS Web App URL</label>
+        <input id="gasUrl" type="text" class="form-control" placeholder="https://script.google.com/macros/s/.../exec">
+      </div>
+      <div class="mb-3">
+        <label class="form-label fw-bold">開發者 Token（若需寫入系統參數）</label>
+        <input id="devToken" type="text" class="form-control" placeholder="選填；可先在主頁登入開發者模式自動帶入">
+      </div>
+      <div class="mb-3">
+        <label class="form-label fw-bold">選擇 V2 的 `database.json`</label>
+        <input id="dbFile" type="file" accept=".json" class="form-control">
+      </div>
+      <button id="runBtn" class="btn btn-primary btn-lg w-100" onclick="startMigrate()">🚀 開始遷移</button>
+      <div class="progress mt-3" style="height: 24px;">
+        <div id="bar" class="progress-bar" style="width: 0%;">0%</div>
+      </div>
+      <pre id="log" class="bg-dark text-success p-3 rounded mt-3 small" style="max-height: 280px; overflow: auto;"></pre>
+    </div>
+  </div>
+  <script>
+    document.getElementById('gasUrl').value = localStorage.getItem('gasUrl') || '';
+    document.getElementById('devToken').value = localStorage.getItem('devToken') || '';
+
+    function appendLog(msg) {
+      const el = document.getElementById('log');
+      el.textContent += msg + '\n';
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function setProgress(done, total) {
+      const pct = total ? Math.round((done / total) * 100) : 100;
+      const bar = document.getElementById('bar');
+      bar.style.width = pct + '%';
+      bar.textContent = `${pct}% (${done}/${total})`;
+    }
+
+    async function gasPost(url, token, action, data) {
+      const res = await fetch(url, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, data, token })
+      });
+      const j = await res.json();
+      if (j.ok === false) throw new Error(j.error || 'GAS 失敗');
+      return j.data;
+    }
+
+    async function startMigrate() {
+      const url = document.getElementById('gasUrl').value.trim();
+      const token = document.getElementById('devToken').value.trim();
+      const file = document.getElementById('dbFile').files[0];
+      if (!url || !file) return alert('請填寫 GAS URL 並選擇 database.json');
+      localStorage.setItem('gasUrl', url);
+
+      const btn = document.getElementById('runBtn');
+      btn.disabled = true;
+      document.getElementById('log').textContent = '';
+
+      try {
+        const json = JSON.parse(await file.text());
+        appendLog(`讀取成功：${(json.records || []).length} 筆成績、${(json.answer_sets || []).length} 組答案集`);
+
+        for (const set of (json.answer_sets || [])) {
+          await gasPost(url, token, 'saveAnswerSet', set);
+          appendLog(`✅ 答案集：${set.name}`);
+        }
+        if (json.grade_answer_map) {
+          await gasPost(url, token, 'saveGradeAnswerMap', {
+            map: json.grade_answer_map,
+            noGradeAnswerSet: json.no_grade_answer_set || ''
+          });
+          appendLog('✅ 年級對應表已上傳');
+        }
+        if (json.correctAnswer) {
+          await gasPost(url, token, 'saveCorrectAnswer', {
+            answers: json.correctAnswer,
+            scores: json.correctScore || []
+          });
+          appendLog('✅ 現行標準答案與配分已上傳');
+        }
+        if (json.config) {
+          try {
+            await gasPost(url, token, 'saveConfig', { key: 'config', value: json.config });
+            appendLog('✅ 校正參數已上傳');
+          } catch (e) {
+            appendLog(`⚠️ 校正參數略過（需開發者 token）：${e.message}`);
+          }
+        }
+
+        const records = json.records || [];
+        for (let i = 0; i < records.length; i++) {
+          const r = { ...records[i], id: records[i].id || crypto.randomUUID() };
+          await gasPost(url, token, 'saveGradeData', r);
+          if ((i + 1) % 10 === 0 || i === records.length - 1) {
+            setProgress(i + 1, records.length);
+            appendLog(`📤 已同步 ${i + 1} / ${records.length} 筆`);
+          }
+        }
+        appendLog('🎉 遷移完成！');
+      } catch (err) {
+        appendLog(`❌ 錯誤：${err.message}`);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>
