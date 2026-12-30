@@ -31,13 +31,14 @@ const ScanOverlay = (() => {
     }
 
     corners.forEach(([x, y]) => {
-      ctx.beginPath();
-      ctx.arc(x * sx, y * sy, 9, 0, Math.PI * 2);
+      const size = 18;
+      const px = x * sx - size / 2;
+      const py = y * sy - size / 2;
       ctx.fillStyle = ok ? '#22c55e' : '#f59e0b';
-      ctx.fill();
+      ctx.fillRect(px, py, size, size);
       ctx.lineWidth = 2;
       ctx.strokeStyle = '#ffffff';
-      ctx.stroke();
+      ctx.strokeRect(px, py, size, size);
     });
   }
 
