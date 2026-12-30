@@ -133,7 +133,7 @@ const Scan = (() => {
 
       const hint = document.getElementById('scanHint');
       if (hint) {
-        if (!res.ok) hint.textContent = '將答案卡四角黑點對準畫面';
+        if (!res.ok) hint.textContent = '將答案卡四角方形定位點對準畫面';
         else if (!res.brightnessOk) hint.textContent = '光線過暗或反光，請調整角度';
         else if (res.areaRatio <= 0.35) hint.textContent = '請再靠近答案卡一點';
         else if (!res.aspectOk) hint.textContent = '請將手機拿正，避免嚴重傾斜';

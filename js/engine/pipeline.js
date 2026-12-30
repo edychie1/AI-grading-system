@@ -22,7 +22,7 @@ function median(arr) {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
-function findRoundBlocks(bin, areaMin = 100, areaMax = 50000) {
+function findSquareBlocks(bin, areaMin = 100, areaMax = 50000) {
   const contours = new cv.MatVector();
   const hier = new cv.Mat();
   cv.findContours(bin, contours, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
@@ -31,14 +31,14 @@ function findRoundBlocks(bin, areaMin = 100, areaMax = 50000) {
     const c = contours.get(i);
     const area = cv.contourArea(c);
     if (area >= areaMin && area <= areaMax) {
-      const peri = cv.arcLength(c, true);
-      if (peri >= 1) {
-        const circ = (4 * Math.PI * area) / (peri * peri);
-        if (circ >= 0.6) {
-          const m = cv.moments(c, false);
-          if (m.m00 !== 0) {
-            pts.push({ x: Math.floor(m.m10 / m.m00), y: Math.floor(m.m01 / m.m00), score: circ });
-          }
+      const r = cv.boundingRect(c);
+      const aspect = r.width / (r.height || 1);
+      const fill = area / ((r.width * r.height) || 1);
+      if (aspect >= 0.6 && aspect <= 1.65 && fill >= 0.6) {
+        const m = cv.moments(c, false);
+        if (m.m00 !== 0) {
+          const score = fill * (1 - Math.abs(Math.log(aspect)));
+          pts.push({ x: Math.floor(m.m10 / m.m00), y: Math.floor(m.m01 / m.m00), score });
         }
       }
     }
@@ -82,10 +82,10 @@ function getFourCorners(srcBGR) {
   cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
   cv.threshold(blur, bin, 0, 255, cv.THRESH_BINARY_INV + cv.THRESH_OTSU);
 
-  let pts = findRoundBlocks(bin);
+  let pts = findSquareBlocks(bin);
   if (pts.length < 4) {
     cv.threshold(blur, bin, 200, 255, cv.THRESH_BINARY_INV);
-    pts = findRoundBlocks(bin);
+    pts = findSquareBlocks(bin);
   }
 
   const picked = pickByQuadrant(pts, resized.cols, resized.rows);
@@ -595,7 +595,7 @@ function detectCorners({ data, w, h }) {
   const factor = (w / 2000) * (w / 2000);
   const minA = Math.max(8, Math.round(100 * factor));
   const maxA = Math.max(400, Math.round(50000 * factor));
-  const cands = findRoundBlocks(bin, minA, maxA);
+  const cands = findSquareBlocks(bin, minA, maxA);
   const picked = pickByQuadrant(cands, w, h);
 
   [src, gray, blur, bin].forEach((m) => m.delete());
